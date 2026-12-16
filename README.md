@@ -2,7 +2,7 @@
 
 Read polarization, check a setup before moving optics, and map waveplate angles to measured states on a live Poincaré sphere. This independent Python package targets the PAX1000VIS, PAX1000IR1 and PAX1000IR2 families, including metric variants.
 
-**Validation status** — Tested against the official TLPAX virtual device on 64-bit Windows and an ideal-waveplate simulation. Physical measurements still need the [bench checks](docs/driver.md#bench-checks).
+**Validation status** — Tested on a physical PAX1000IR1 in darkness, the official TLPAX virtual device on 64-bit Windows and an ideal-waveplate simulation. The physical test verified USB communication, settings, fresh scans, rejection and live display. Illuminated measurements and other models still need the [bench checks](docs/driver.md#bench-checks).
 
 ## Try it without hardware
 
@@ -31,6 +31,8 @@ pax live --expected-nm 850
 ## Open the control panel
 
 Run `pax gui` or `python -m thorlabs_pax gui`. Choose **Discover** and **Connect**, or run `pax gui --connect` to open the only available meter. Automatic connection never selects a simulated source as a fallback. To explicitly use the vendor simulator, run `pax gui --resource VIRTUAL --connect`.
+
+For an idle meter, `pax gui --connect --start-if-idle` enables full-turn F1024 acquisition on connection. It requests IDLE again on normal disconnect or exit if it activated the instrument. An already active meter retains its mode. Other settings you change may persist.
 
 - **Device → Settings** changes wavelength, mode, basic rate and power range. Read back the actual settings after changes. If the meter is idle, choose an active mode such as F1024, apply and start live monitoring. Pause stops polling. Selecting IDLE changes the instrument mode.
 - **Measurement → Single reading** acquires one fresh scan. The power trace includes rejected scans for troubleshooting. Choose input minimum or maximum to view the driver's raw saturation fields. Inspect scan counters and flags even with a dark detector. Darkness cannot establish alignment or polarization. Only accepted readings appear on the sphere.

@@ -22,6 +22,9 @@ def main(argv=None):
     gui.add_argument("--resource", help="VISA resource or explicit VIRTUAL")
     gui.add_argument("--expected-nm", type=float)
     gui.add_argument("--connect", action="store_true", help="connect on launch")
+    gui.add_argument(
+        "--start-if-idle", action="store_true", help="temporarily use F1024 for idle sessions"
+    )
     demo = sub.add_parser("demo", help="simulate ideal waveplates")
     demo.add_argument("--log")
     demo.add_argument("--headless", action="store_true")
@@ -43,7 +46,7 @@ def main(argv=None):
         if args.command == "gui":
             from .gui import launch
 
-            launch(args.resource, args.expected_nm, args.connect)
+            launch(args.resource, args.expected_nm, args.connect, args.start_if_idle)
             return 0
         if args.command == "list":
             for resource in discover():

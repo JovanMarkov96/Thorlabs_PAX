@@ -13,7 +13,18 @@ from thorlabs_pax import Limits, Mode
 from thorlabs_pax.demo import Demo
 
 tk = pytest.importorskip("tkinter")
-from thorlabs_pax.gui import Dashboard, apply_settings, export, validate_settings
+from thorlabs_pax.gui import Dashboard, apply_settings, end_session, export, validate_settings
+
+
+def test_temporary_mode_cleanup():
+    meter = Mock()
+    end_session(meter, False)
+    meter.set_mode.assert_not_called()
+    meter.set_mode.side_effect = RuntimeError("unavailable")
+    with pytest.raises(RuntimeError, match="unavailable"):
+        end_session(meter, True)
+    meter.set_mode.assert_called_once_with(Mode.IDLE)
+    assert meter.close.call_count == 2
 
 
 def test_settings_and_partial_failure():

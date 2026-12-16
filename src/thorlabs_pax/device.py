@@ -65,9 +65,15 @@ class PAX:
         if limits and not limits[0] <= value <= limits[1]:
             raise ValueError(f"{field} must be in {limits}")
         self._call("set" + field, value / scale if limits else value)
-        actual = self._call("get" + field) * scale
-        if not isclose(value, actual, rel_tol=1e-6):
-            raise PaxError(f"{field} readback {actual} differs from {value}")
+        # Physical instruments can return the previous setting immediately after a write.
+        deadline = monotonic() + 1.0
+        while True:
+            actual = self._call("get" + field) * scale
+            if isclose(value, actual, rel_tol=1e-6):
+                return
+            if monotonic() >= deadline:
+                raise PaxError(f"{field} readback {actual} differs from {value}")
+            sleep(0.03)
 
     def set_wavelength_nm(self, value: float):
         self._set_checked("Wavelength", value, self.limits_nm, self._scale)

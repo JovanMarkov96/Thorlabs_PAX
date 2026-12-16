@@ -81,8 +81,16 @@ def trace(canvas, history, field):
         canvas.create_oval(x - 3, y - 3, x + 3, y + 3, fill=TEAL, outline="")
 
 
+def end_session(meter, restore_idle):
+    try:
+        if restore_idle:
+            meter.set_mode(Mode.IDLE)
+    finally:
+        meter.close()
+
+
 class Dashboard:
-    def __init__(self, root, resource=None, expected_nm=None):
+    def __init__(self, root, resource=None, expected_nm=None, start_if_idle=False):
         self.root = root
         root.title("PAX1000  ·  Polarimeter")
         root.configure(bg=BG)
@@ -93,6 +101,8 @@ class Dashboard:
         self.closing = False
         self.running = False
         self.meter = None
+        self.start_if_idle = start_if_idle
+        self.restore_idle = False
         self.identity = None
         self.settings = None
         self.history = deque(maxlen=120)
@@ -306,20 +316,29 @@ class Dashboard:
             self.sphere.status.config(
                 text="Disconnected  ·  Last readings retained", bg="#344558"
             )
-            self.submit(meter.close, lambda _: self.report("Session closed."))
+            self.submit(
+                lambda: end_session(meter, self.restore_idle),
+                lambda _: self.report("Session closed."),
+            )
             return
         resource = self.resource.get().strip() or None
 
         def connect():
             meter = PAX(resource)
+            temporary = False
             try:
-                return meter, meter.settings()
+                settings = meter.settings()
+                if not settings.mode and self.start_if_idle:
+                    temporary = True
+                    meter.set_mode(Mode.F1024)
+                    settings = meter.settings()
+                return meter, settings, temporary
             except BaseException:
-                meter.close()
+                end_session(meter, temporary)
                 raise
 
         def connected(pair):
-            self.meter, settings = pair
+            self.meter, settings, self.restore_idle = pair
             self.identity = self.meter.identity
             self.connection.config(text="Disconnect")
             self.selection.config(state="disabled")
@@ -345,9 +364,10 @@ class Dashboard:
     def update_settings(self, s):
         self.settings = s
         value = "Auto" if s.autorange else "Manual"
+        suffix = "   ·   Idle on close" if self.restore_idle else ""
         self.info.config(
             text=f"{s.wavelength_nm:g} nm   ·   {s.mode.name}   ·   {s.sample_rate_hz:g} samples/s\n"
-            f"{value} range   ·   {s.power_range_w:.4g} W   ·   FW {self.identity.firmware}"
+            f"{value} range   ·   {s.power_range_w:.4g} W   ·   FW {self.identity.firmware}{suffix}"
         )
 
     def details(self):
@@ -594,7 +614,10 @@ class Dashboard:
         if self.busy:
             return
         if self.meter:
-            self.worker.submit(self.meter.close)
+            try:
+                self.worker.submit(end_session, self.meter, self.restore_idle).result()
+            except (RuntimeError, OSError) as error:
+                messagebox.showerror("Session close failed", str(error))
         self.worker.shutdown(wait=True)
         self.root.destroy()
 
@@ -633,9 +656,9 @@ def export(path, identity, rows):
         stream.writelines(json.dumps(row, allow_nan=False) + "\n" for row in rows)
 
 
-def launch(resource=None, expected_nm=None, connect=False):
+def launch(resource=None, expected_nm=None, connect=False, start_if_idle=False):
     root = tk.Tk()
-    dashboard = Dashboard(root, resource, expected_nm)
+    dashboard = Dashboard(root, resource, expected_nm, start_if_idle)
     if connect:
         dashboard.toggle_connection()
     root.mainloop()

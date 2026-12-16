@@ -48,6 +48,17 @@ def test_no_ambiguous_selection():
             d.open(None)
 
 
+def test_delayed_mode_readback_only_writes_once(instrument):
+    pax, driver = instrument
+    driver.call.side_effect = [(), Mode.IDLE, Mode.F1024]
+    pax.set_mode(Mode.F1024)
+    assert driver.call.call_args_list[-3:] == [
+        call("setMeasurementMode", 12, Mode.F1024),
+        call("getMeasurementMode", 12),
+        call("getMeasurementMode", 12),
+    ]
+
+
 def test_release_after_failure():
     d = Driver.__new__(Driver)
     d.call = Mock(side_effect=[37, 8, 202, RuntimeError("sensor"), ()])

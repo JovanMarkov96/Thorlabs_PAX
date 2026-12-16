@@ -40,6 +40,8 @@ Use a single owner per session. TLPAX 1.3 uses exclusive device access. Closing 
 
 ## Bench checks
 
+An older PAX1000IR1 reported bit 27 (`MOTOR_MISSING`) even while its timestamp and rotation count advanced. The [Thorlabs firmware history](https://media.thorlabs.com/contentassets/797c9f7c0a5a447083683131415955e5/changelog-21.txt?v=1109052227) lists an AUX motor-missing flag correction in 1.2.2. Counter activity alone cannot rule out a real hardware fault. Check the firmware and contact Thorlabs if uncertain. The package retains the raw flag and blocks preflight.
+
 1. Confirm serial number, calibration message and limits with `pax info`. Check the source wavelength independently and compare the setting with the vendor application in separate sessions.
 2. After warm-up, compare power, misalignment, DoP and Stokes values with vendor readings on stable linear and circular reference states. Verify sign conventions and alignment scale before unattended use.
 3. Run `pax check` with a deliberately wrong expected wavelength and confirm rejection without changing settings. Run again with the correct value and a stable beam. Inspect any fault bits.
