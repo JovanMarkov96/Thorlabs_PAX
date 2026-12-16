@@ -6,7 +6,8 @@ Read polarization, check a setup before moving optics, and map waveplate angles 
 
 ## Try it without hardware
 
-Use Python 3.10 or newer from the repository root. The package uses the standard library. The interactive display requires Tk.
+Use a maintained version of Python from the repository root. The package uses the standard library. The interactive display requires Tk.
+The Python code also runs on CPython 3.8 for older instrument environments. Check OS and driver support separately before installing the vendor software.
 
 ```sh
 python -m pip install .

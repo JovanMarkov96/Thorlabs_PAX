@@ -1,5 +1,7 @@
 """Generic, synchronous waveplate scans with append-as-you-go records."""
 
+from __future__ import annotations
+
 import json
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import nullcontext

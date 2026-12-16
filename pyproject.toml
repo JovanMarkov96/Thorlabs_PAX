@@ -7,7 +7,7 @@ name = "thorlabs-pax"
 version = "0.1.0"
 description = "Thorlabs PAX1000 polarimeter control, measurement checks and waveplate scans"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.8"
 
 [project.scripts]
 pax = "thorlabs_pax.__main__:main"

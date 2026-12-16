@@ -1,5 +1,7 @@
 """Immutable device and measurement records. All angles from the PAX are radians."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import IntEnum, IntFlag
 from math import hypot, isclose, isfinite

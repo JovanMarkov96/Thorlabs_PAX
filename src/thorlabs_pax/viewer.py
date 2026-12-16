@@ -1,5 +1,7 @@
 """Optional Tk live Poincaré display. The instrument stays on a single worker."""
 
+from __future__ import annotations
+
 import tkinter as tk
 from collections import deque
 from math import cos, degrees, pi, sin

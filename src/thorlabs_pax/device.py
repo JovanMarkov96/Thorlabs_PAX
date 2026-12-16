@@ -1,5 +1,7 @@
 """Single-owner, blocking acquisition API."""
 
+from __future__ import annotations
+
 from math import isclose, isfinite
 from time import monotonic, sleep
 
