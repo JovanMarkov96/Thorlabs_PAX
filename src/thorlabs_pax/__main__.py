@@ -18,6 +18,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="pax")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="list VISA resources")
+    gui = sub.add_parser("gui", help="interactive device control and diagnostics")
+    gui.add_argument("--resource", help="VISA resource or explicit VIRTUAL")
+    gui.add_argument("--expected-nm", type=float)
+    gui.add_argument("--connect", action="store_true", help="connect on launch")
     demo = sub.add_parser("demo", help="simulate ideal waveplates")
     demo.add_argument("--log")
     demo.add_argument("--headless", action="store_true")
@@ -36,6 +40,11 @@ def main(argv=None):
             cmd.add_argument("--autorange", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.command == "gui":
+            from .gui import launch
+
+            launch(args.resource, args.expected_nm, args.connect)
+            return 0
         if args.command == "list":
             for resource in discover():
                 print(resource)

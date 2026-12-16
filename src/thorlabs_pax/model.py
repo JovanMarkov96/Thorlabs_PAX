@@ -90,6 +90,8 @@ class Reading:
     stokes_w: tuple[float, float, float, float]
     sop: tuple[float, float, float]
     warnings: tuple[int, ...] = ()
+    input_min: float | None = None
+    input_max: float | None = None
 
     @property
     def power_w(self):

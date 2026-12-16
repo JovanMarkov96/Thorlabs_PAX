@@ -28,6 +28,15 @@ pax check --expected-nm 850 --min-dop 0.95
 pax live --expected-nm 850
 ```
 
+## Open the control panel
+
+Run `pax gui` or `python -m thorlabs_pax gui`. Choose **Discover** and **Connect**, or run `pax gui --connect` to open the only available meter. Automatic connection never selects a simulated source as a fallback. To explicitly use the vendor simulator, run `pax gui --resource VIRTUAL --connect`.
+
+- **Device → Settings** changes wavelength, mode, basic rate and power range. Read back the actual settings after changes. If the meter is idle, choose an active mode such as F1024, apply and start live monitoring. Pause stops polling. Selecting IDLE changes the instrument mode.
+- **Measurement → Single reading** acquires one fresh scan. The power trace includes rejected scans for troubleshooting. Choose input minimum or maximum to view the driver's raw saturation fields. Inspect scan counters and flags even with a dark detector. Darkness cannot establish alignment or polarization. Only accepted readings appear on the sphere.
+- **Measurement → Run preflight** checks an independently supplied wavelength and the displayed limits. A blank expected wavelength allows monitoring only. Entering an expected wavelength never writes to the device.
+- **View → Latest scan details** displays the complete record. **File → Save readings** exports up to the last 5,000 readings from the current connection as JSON Lines, including instrument identity and rejected samples. Choose a new file. Reconnecting clears the buffer.
+
 Only configure when you intend to write settings. The following example selects a full-turn measurement, 1024 FFT points and automatic gain. Settings can persist. Each write is checked independently and earlier changes remain if a later step fails.
 
 ```sh

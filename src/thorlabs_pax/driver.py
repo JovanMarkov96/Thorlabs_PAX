@@ -26,6 +26,7 @@ _SIGNATURES = {
     "getWaveplateCount": ((U, U), (U,)),
     "getTimeStamp": ((U, U), (U,)),
     "getFlags": ((U, U), (U,)),
+    "getSaturation": ((U, U), (D, D, U)),
     "getMisalignment": ((U, U), (D,)),
     "getPolarization": ((U, U), (D, D)),
     "getDOP": ((U, U), (D,) * 3),
@@ -125,16 +126,22 @@ class Driver:
             return self.call("get" + field, handle, scan, warnings=warnings)
 
         try:
+            count = read("WaveplateCount")
+            timestamp = read("TimeStamp")
+            flags = read("Flags")
+            low, high, saturation = read("Saturation")
             return Reading(
-                read("WaveplateCount"),
-                read("TimeStamp"),
-                Flag(read("Flags")),
+                count,
+                timestamp,
+                Flag(flags | saturation),
                 read("Misalignment"),
                 *read("Polarization"),
                 *read("DOP"),
                 read("Stokes"),
                 read("StokesNormalized"),
                 tuple(dict.fromkeys(warnings)),
+                low,
+                high,
             )
         finally:
             self.call("releaseScan", handle, scan)
