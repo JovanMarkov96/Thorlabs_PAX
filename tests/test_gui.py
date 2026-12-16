@@ -90,6 +90,21 @@ def test_dark_trace_is_not_accepted(dashboard, tmp_path):
         export(path, d.identity, dashboard.rows)
 
 
+def test_high_power_warning_latches(dashboard):
+    d = Demo()
+    r = d.check(Limits(850)).require()
+    high = replace(r, stokes_w=(0.012, 0.012, 0, 0))
+    dashboard.show_power(d.settings, high)
+    assert "10 mW" in dashboard.alarm_text["text"]
+    assert dashboard.alarm.winfo_manager() == "pack"
+    dashboard.acknowledge()
+    assert dashboard.saved_alarm
+    dashboard.show_power(d.settings, r)
+    assert "Previous" in dashboard.alarm_text["text"]
+    dashboard.acknowledge()
+    assert not dashboard.saved_alarm and not dashboard.alarm.winfo_manager()
+
+
 @pytest.mark.skipif(not os.getenv("PAX_TEST_VIRTUAL"), reason="optional TLPAX integration")
 def test_settings_dialog_and_live_measurements(dashboard):
     d = dashboard

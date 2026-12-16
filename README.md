@@ -39,6 +39,16 @@ For an idle meter, `pax gui --connect --start-if-idle` enables full-turn F1024 a
 - **Measurement → Run preflight** checks an independently supplied wavelength and the displayed limits. A blank expected wavelength allows monitoring only. Entering an expected wavelength never writes to the device.
 - **View → Latest scan details** displays the complete record. **File → Save readings** exports up to the last 5,000 readings from the current connection as JSON Lines, including instrument identity and rejected samples. Choose a new file. Reconnecting clears the buffer.
 
+## Optical power at the PAX input
+
+Use **100 nW to 1.995 mW** (−40 to +3 dBm) for rated polarization measurements, including at 1064 nm on the IR1. The wider **1 nW to 10 mW** (−60 to +10 dBm) dynamic range describes the instrument's power span. Thorlabs gives these values in [User Guide §1.4.1, Table 1 and footnote a](https://media.thorlabs.com/globalassets/items/p/pa/pax/pax1000ir2/doc-103569.pdf?v=0127060246).
+
+Measure and attenuate the sampled beam independently before exposing the PAX. The dynamic range ceiling does not establish a damage threshold or a pulsed peak-power rating. Software cannot prevent exposure or detect every transient. A saturated detector can under-report incident power.
+
+The live panel displays a red warning above +3 dBm, at or above 10 mW, on ADC overflow, or above the selected gain range. The warning stays visible until a subsequent reading clears the condition and you acknowledge it. The gain range depends on wavelength and amplifier settings. It does not extend the specified optical range. These conditions reject checked samples even if custom power limits are more permissive.
+
+## Configure the instrument
+
 Only configure when you intend to write settings. The following example selects a full-turn measurement, 1024 FFT points and automatic gain. Settings can persist. Each write is checked independently and earlier changes remain if a later step fails.
 
 ```sh

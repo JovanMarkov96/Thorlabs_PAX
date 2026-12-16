@@ -79,3 +79,30 @@ def test_grid_and_convention():
     assert len(set(points)) == 648
     for point in points:
         assert hypot(*sop(point.hwp_deg, point.qwp_deg)) == pytest.approx(1)
+
+
+@pytest.mark.parametrize(
+    ("power", "flag", "expected"),
+    [
+        (1e-7, Flag.AUTORANGE, None),
+        (10**-2.7, Flag.AUTORANGE, None),
+        (0.002, Flag.AUTORANGE, "Above +3 dBm"),
+        (0.010, Flag.AUTORANGE, "10 mW dynamic limit"),
+        (0.012, Flag.AUTORANGE, "10 mW dynamic limit"),
+        (1e-6, Flag.OVERFLOW, "ADC overload"),
+        (nan, Flag.OVERFLOW, "ADC overload"),
+    ],
+)
+def test_power_limits(power, flag, expected):
+    settings = replace(device.settings, power_range_w=0.020)
+    reading = replace(sample, stokes_w=(power, power, 0, 0), flags=flag)
+    report = replace(limits, max_power_w=0.05).evaluate(settings, reading)
+    if expected:
+        assert not report.ok and expected in report.issues[0]
+    else:
+        assert report.ok
+
+
+def test_above_selected_detector_range():
+    report = limits.evaluate(replace(device.settings, power_range_w=1e-6), sample)
+    assert not report.ok and "detector range" in report.issues[0]

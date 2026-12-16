@@ -9,6 +9,12 @@ class PaxError(RuntimeError):
     """A device, acquisition or quality check failed."""
 
 
+# PAX1000 user guide, Table 1. Optical power at the input aperture.
+POLARIZATION_MIN_W = 1e-7
+POLARIZATION_MAX_W = 10 ** (-2.7)
+DYNAMIC_MAX_W = 0.010
+
+
 class Mode(IntEnum):
     IDLE = 0
     H512 = 1
@@ -98,6 +104,20 @@ class Reading:
         return self.stokes_w[0]
 
 
+def power_alert(settings: Settings, reading: Reading) -> str:
+    """Highest-priority high-power warning, independent of user-defined limits."""
+    power = reading.power_w
+    if power >= DYNAMIC_MAX_W:
+        return "At or above 10 mW dynamic limit. Attenuate input immediately."
+    if reading.flags & Flag.OVERFLOW:
+        return "ADC overload. Attenuate input. The displayed power may be too low."
+    if power > POLARIZATION_MAX_W:
+        return "Above +3 dBm (1.995 mW). Attenuate for accurate polarization."
+    if settings.power_range_w > 0 and power > settings.power_range_w:
+        return "Above selected detector range. Check attenuation and autorange."
+    return ""
+
+
 @dataclass(frozen=True)
 class Check:
     settings: Settings
@@ -125,8 +145,8 @@ class Limits:
     expected_nm: float
     tolerance_nm: float = 0.1
     max_misalignment_pct: float = 2.0
-    min_power_w: float = 1e-7
-    max_power_w: float = 10 ** (-2.7)
+    min_power_w: float = POLARIZATION_MIN_W
+    max_power_w: float = POLARIZATION_MAX_W
     min_dop: float = 0.0
     max_dop: float = 1.02
 
@@ -165,6 +185,9 @@ class Limits:
     def evaluate(self, settings: Settings, reading: Reading) -> Check:
         issues = self.settings_issues(settings)
         r = reading
+        alert = power_alert(settings, r)
+        if alert:
+            issues.append(alert)
         bad = int(r.flags) & ~int(Flag.AUTORANGE | Flag.EXTERNAL_POWER | Flag.TRIMMED)
         if bad:
             labels = [flag.name for flag in Flag if bad & flag]
@@ -187,7 +210,9 @@ class Limits:
             issues.append("non-finite measurement")
         if not 0 <= r.misalignment_pct < self.max_misalignment_pct:
             issues.append(f"misalignment {r.misalignment_pct:g}%")
-        if not self.min_power_w <= r.power_w <= self.max_power_w or r.power_w <= 0:
+        if not alert and (
+            not self.min_power_w <= r.power_w <= self.max_power_w or r.power_w <= 0
+        ):
             issues.append(f"power {r.power_w:g} W")
         if not self.min_dop <= r.dop <= self.max_dop or r.dop <= 0:
             issues.append(f"DoP {r.dop:g}")

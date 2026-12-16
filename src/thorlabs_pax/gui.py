@@ -12,6 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from . import PAX, Check, Flag, Limits, Mode, discover
+from .model import POLARIZATION_MIN_W, power_alert
 from .scan import _clean
 from .viewer import Sphere
 
@@ -21,6 +22,16 @@ TEXT = "#f2f6fb"
 MUTED = "#b3c8dc"
 TEAL = "#5de1cf"
 AMBER = "#ffbf71"
+
+
+def power_text(watts):
+    if not isfinite(watts):
+        return "Unavailable"
+    if abs(watts) >= 1e-3:
+        return f"{watts * 1e3:.6g} mW"
+    if abs(watts) >= 1e-6:
+        return f"{watts * 1e6:.6g} µW"
+    return f"{watts * 1e9:.6g} nW"
 
 
 def label(parent, text="", color=TEXT, size=10, bold=False, **kwargs):
@@ -131,6 +142,15 @@ class Dashboard:
         self.start = button(bar, "Start live", self.toggle)
         self.start.pack(side="left", padx=4)
         button(bar, "Settings", self.configure).pack(side="left", padx=4)
+        self.alarm = tk.Frame(root, bg="#a52e28")
+        self.alarm.pack(fill="x")
+        self.alarm_text = label(self.alarm, "", TEXT, 11, True, padx=14, pady=7, wraplength=920)
+        self.alarm_text.pack(side="left", fill="x", expand=True)
+        self.dismiss = button(self.alarm, "Acknowledge", self.acknowledge)
+        self.dismiss.pack(side="right", padx=8)
+        self.active_alarm = ""
+        self.saved_alarm = ""
+        self.alarm.pack_forget()
         self.notice = label(
             root,
             "Select a resource or connect to the only available PAX.",
@@ -151,6 +171,12 @@ class Dashboard:
         self.info.pack(fill="x", padx=16, pady=(0, 8))
         self.power = label(side, "— nW", TEXT, 22, True)
         self.power.pack(fill="x", padx=16)
+        label(side, "Polarization   100 nW – 1.995 mW  (−40 to +3 dBm)", TEXT, 10, True).pack(
+            fill="x", padx=16
+        )
+        label(side, "Dynamic range   1 nW – 10 mW", MUTED).pack(fill="x", padx=16)
+        self.power_state = label(side, "No current power check", MUTED, 10, True)
+        self.power_state.pack(fill="x", padx=16, pady=(0, 5))
         self.counters = label(side, "No scans", MUTED)
         self.counters.pack(fill="x", padx=16)
         self.input_levels = label(side, "Input levels   —", MUTED)
@@ -240,6 +266,9 @@ class Dashboard:
             "Pause stops polling. It does not set the instrument to idle.\n\n"
             "The trace includes rejected scans. Input levels are raw driver values. "
             "Only accepted scans appear on the sphere. Drag the sphere to rotate.\n\n"
+            "Check power independently before exposure. A software warning cannot protect the detector. "
+            "10 mW is the dynamic range ceiling, not a damage threshold. "
+            "Acknowledge a high-power warning after a fresh reading clears it.\n\n"
             "Enter the independently known wavelength before preflight. "
             "The meter reports its configured wavelength. A dark detector cannot establish alignment or polarization.",
         )
@@ -247,6 +276,32 @@ class Dashboard:
     def reset(self):
         self.sphere.yaw, self.sphere.pitch = 0.6, 0.34
         self.sphere.draw()
+
+    def acknowledge(self):
+        if not self.active_alarm:
+            self.saved_alarm = ""
+            self.alarm.pack_forget()
+
+    def show_power(self, settings, reading):
+        self.active_alarm = power_alert(settings, reading)
+        if self.active_alarm:
+            self.saved_alarm = self.active_alarm
+            self.alarm.pack(fill="x", before=self.notice)
+            self.dismiss.config(state="disabled")
+            self.alarm_text.config(text="POWER WARNING   ·   " + self.active_alarm)
+            status, color = "High power or overload", AMBER
+        else:
+            if self.saved_alarm:
+                self.dismiss.config(state="normal")
+                self.alarm_text.config(text="Previous power warning   ·   " + self.saved_alarm)
+            if not isfinite(reading.power_w):
+                status, color = "Power unavailable", AMBER
+            elif reading.power_w < POLARIZATION_MIN_W or reading.flags & Flag.UNDERRUN:
+                status, color = "Below polarization range or ADC underrun", AMBER
+            else:
+                status, color = "Within polarization power range", TEAL
+        self.power_state.config(text=status, fg=color)
+        self.power.config(text=power_text(reading.power_w), fg=color)
 
     def plot(self, event=None):
         trace(self.chart, self.history, self.channels[self.channel.get()])
@@ -349,6 +404,7 @@ class Dashboard:
             self.update_settings(settings)
             self.sphere.values.config(text="Waiting for first reading")
             self.power.config(text="— nW")
+            self.power_state.config(text="Waiting for power", fg=MUTED)
             self.counters.config(text="No scans")
             self.input_levels.config(text="Input levels   —")
             self.flags.config(text="Flags   —")
@@ -458,6 +514,7 @@ class Dashboard:
                 self.append(report, limits, check_wavelength)
             else:
                 self.power.config(text="No new reading", fg=AMBER)
+                self.power_state.config(text="No current power check", fg=AMBER)
                 self.counters.config(text="Check stopped before acquisition")
                 self.input_levels.config(text="Input levels   —")
                 self.flags.config(text="Flags   —")
@@ -497,7 +554,7 @@ class Dashboard:
                 )
             )
         )
-        self.power.config(text=f"{r.power_w * 1e9:.6g} nW", fg=TEAL if report.ok else AMBER)
+        self.show_power(report.settings, r)
         if not report.ok and (r.flags & Flag.UNDERRUN or r.power_w < limits.min_power_w):
             self.sphere.values.config(
                 text="Low signal  ·  Polarization and alignment unreliable\n"
@@ -594,6 +651,7 @@ class Dashboard:
                 self.update_settings(current)
                 self.clear()
                 self.power.config(text="— nW", fg=TEXT)
+                self.power_state.config(text="Waiting for power", fg=MUTED)
                 self.counters.config(text="Waiting for a new scan")
                 self.input_levels.config(text="Input levels   —")
                 self.flags.config(text="Flags   —")
