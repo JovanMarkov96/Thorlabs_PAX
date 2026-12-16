@@ -1,0 +1,2 @@
+include docs/driver.md docs/scans.md docs/vendor_manuals/README.md
+include examples/waveplates.py

@@ -1,0 +1,82 @@
+# Thorlabs PAX1000 polarimeters
+
+Read polarization, check a setup before moving optics, and map waveplate angles to measured states on a live Poincaré sphere. This independent Python package targets the PAX1000VIS, PAX1000IR1 and PAX1000IR2 families, including metric variants.
+
+**Validation status** — Tested against the official TLPAX virtual device on 64-bit Windows and an ideal-waveplate simulation. Physical measurements still need the [bench checks](docs/driver.md#bench-checks).
+
+## Try it without hardware
+
+Use Python 3.10 or newer from the repository root. The package uses the standard library. The interactive display requires Tk.
+
+```sh
+python -m pip install .
+pax demo
+pax demo --headless --log simulated.jsonl
+```
+
+The demo sweeps an ideal half-wave plate (HWP) followed by a quarter-wave plate (QWP) over 648 angle pairs. Drag to rotate the sphere. The amber marker shows the current state. Dim points lie on the far hemisphere. The grid samples the sphere unevenly and includes repeated states.
+
+## Connect a polarimeter
+
+1. Follow the [Thorlabs installation guide](docs/vendor_manuals/README.md) with the device unplugged. Install PAX1000 software and its VISA and CVI prerequisites, then connect USB. Close other applications using the instrument. Use Python with the same architecture as the DLL. Set `TLPAX_DLL` to a trusted absolute DLL path for a nonstandard installation.
+2. Run `pax list` and `pax info`. Automatic selection requires one resource. With multiple devices, pass `--resource` and a name returned by `pax list`. Match the model and serial to the intended device.
+3. Allow 15 minutes for rated accuracy and check beam centering and normal incidence. Compare against Alignment Assistance in the vendor application before relying on unattended checks. Close that application before reconnecting.
+4. Substitute your actual wavelength in nm for 850 below. The first command checks existing settings. It exits with 0 on success, 2 for rejected data or settings, and 1 for a device error. The second command shows readings continuously.
+
+```sh
+pax check --expected-nm 850 --min-dop 0.95
+pax live --expected-nm 850
+```
+
+Only configure when you intend to write settings. The following example selects a full-turn measurement, 1024 FFT points and automatic gain. Settings can persist. Each write is checked independently and earlier changes remain if a later step fails.
+
+```sh
+pax configure --wavelength-nm 850 --mode F1024 --autorange
+```
+
+## Use in a control loop
+
+```python
+from thorlabs_pax import PAX, Limits
+
+limits = Limits(expected_nm=850, tolerance_nm=0.1, min_dop=0.95)
+with PAX() as meter:
+    print(meter.identity, meter.settings())
+    result = meter.check(limits)
+    reading = result.require()  # raises QualityError with the full check on rejection
+    print(reading.sop, reading.dop, reading.power_w, reading.misalignment_pct)
+```
+
+`check()` compares the **configured** wavelength with the expected value. A PAX cannot determine the laser wavelength from that setting. The misalignment field measures coupling quality. Physical centering still needs inspection.
+
+Default acceptance requires misalignment below 2%, power within the manufacturer's polarization specification range, valid readings, active acquisition and no fault flags. Set a meaningful minimum degree of polarization for your source. See [units, defaults and driver coverage](docs/driver.md).
+
+## Map waveplate angles
+
+```python
+from thorlabs_pax import Angles, Limits, scan
+from thorlabs_pax.demo import Demo
+
+meter = Demo()
+targets = [Angles(0, 0), Angles(22.5, 0), Angles(45, 0)]
+for point in scan(
+    meter, targets, meter.move, Limits(850), settle_s=0.05, repeats=3, log="mapping.jsonl"
+):
+    print(point.actual, point.check.require().sop)
+```
+
+For hardware, pass an open `PAX` and your own blocking movement function. It must finish both moves, enforce travel limits and return measured `Angles` in degrees or `None` if unavailable. A failed preflight prevents the first move. A rejected sample is logged before the default stop. With `stop_on_error=False`, inspect `point.check.ok` before using each result. Motion, logging and communication errors always abort.
+
+See [waveplate example](examples/waveplates.py), [live integration and record format](docs/scans.md) and [vendor references](docs/vendor_manuals/README.md).
+
+## Development
+
+```sh
+python -m pip install -e ".[dev]"
+python -m pytest -q
+ruff check .
+ruff format --check .
+python -m build
+```
+
+Set `PAX_TEST_VIRTUAL=1` to include the optional Windows test that explicitly opens `VIRTUAL`. No test selects a physical device.

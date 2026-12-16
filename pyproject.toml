@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thorlabs-pax"
+version = "0.1.0"
+description = "Thorlabs PAX1000 polarimeter control, measurement checks and waveplate scans"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.scripts]
+pax = "thorlabs_pax.__main__:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.9", "build"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 96
