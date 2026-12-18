@@ -81,6 +81,7 @@ def test_dark_trace_is_not_accepted(dashboard, tmp_path):
     assert dashboard.history[0] == r
     assert not dashboard.sphere.trail
     assert "0.2 nW" in dashboard.power["text"]
+    assert "outside dynamic range" in dashboard.power_state["text"]
     path = tmp_path / "dark.jsonl"
     export(path, d.identity, dashboard.rows)
     row = json.loads(path.read_text().splitlines()[1])
@@ -88,6 +89,20 @@ def test_dark_trace_is_not_accepted(dashboard, tmp_path):
     assert row["ok"] is False
     with pytest.raises(FileExistsError):
         export(path, d.identity, dashboard.rows)
+
+
+def test_display_and_export_same_scan_power(dashboard):
+    d = Demo()
+    limits = Limits(850)
+    r = replace(d.check(limits).require(), total_power_w=12e-6, input_min=0, input_max=1)
+    dashboard.append(limits.evaluate(d.settings, r), limits, True)
+    assert dashboard.power["text"] == "12 µW"
+    assert "100 µW" in dashboard.input_levels["text"]
+    assert dashboard.rows[-1]["reading"]["total_power_w"] == 12e-6
+    for total, s0 in ((0.003, 1e-6), (1e-6, 0.003)):
+        high = replace(r, total_power_w=total, stokes_w=(s0, 0, 0, 0))
+        dashboard.show_power(d.settings, high)
+        assert "1.995 mW" in dashboard.alarm_text["text"]
 
 
 def test_high_power_warning_latches(dashboard):
@@ -151,3 +166,4 @@ def test_settings_dialog_and_live_measurements(dashboard):
     d.toggle_connection()
     pump()
     assert d.meter is None
+    assert d.power["text"] == "No live reading"

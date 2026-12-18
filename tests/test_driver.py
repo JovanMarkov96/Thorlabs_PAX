@@ -59,6 +59,33 @@ def test_delayed_mode_readback_only_writes_once(instrument):
     ]
 
 
+def test_total_and_stokes_use_the_same_scan():
+    driver = Driver.__new__(Driver)
+    replies = {
+        "getLatestScan": 37,
+        "getWaveplateCount": 8,
+        "getTimeStamp": 202,
+        "getFlags": 0,
+        "getSaturation": (0.1, 0.2, 0),
+        "getPower": (6e-6, 5e-6, 1e-6),
+        "getMisalignment": 0.2,
+        "getPolarization": (0, 0),
+        "getDOP": (5 / 6, 5 / 6, 0),
+        "getStokes": (7e-6, 5e-6, 0, 0),
+        "getStokesNormalized": (1, 0, 0),
+        "releaseScan": (),
+    }
+
+    def query(name, handle, *args, **kwargs):
+        assert handle == 12 and args == (() if name == "getLatestScan" else (37,))
+        return replies.pop(name)
+
+    driver.call = query
+    r = driver.latest(12)
+    assert not replies and r.power_w == 6e-6 and r.stokes_w[0] == 7e-6
+    assert r.polarized_power_w == 5e-6 and r.unpolarized_power_w == 1e-6
+
+
 def test_release_after_failure():
     d = Driver.__new__(Driver)
     d.call = Mock(side_effect=[37, 8, 202, RuntimeError("sensor"), ()])
@@ -136,3 +163,7 @@ def test_official_virtual_session():
         second = pax.check(Limits(1550)).require()
         assert second.half_turns > first.half_turns
         assert first.power_w > 0
+        assert first.total_power_w == first.power_w
+        assert first.power_w == pytest.approx(
+            first.polarized_power_w + first.unpolarized_power_w
+        )

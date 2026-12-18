@@ -42,6 +42,8 @@ For an idle meter, `pax gui --connect --start-if-idle` enables full-turn F1024 a
 
 ## Optical power at the PAX input
 
+The dashboard and `Reading.power_w` use total optical power from `TLPAX_getPower` in watts. **View → Latest scan details** and JSON logs retain `total_power_w`, `polarized_power_w`, `unpolarized_power_w` and the same scan's `stokes_w` array. Its first component is S₀. Older logs and synthetic readings use S₀ alone. The [Thorlabs guide, p. 48](https://media.thorlabs.com/globalassets/items/p/pa/pax/pax1000ir2/doc-103569.pdf?v=0127060246) distinguishes total power from the Stokes intensity. Both channels come from the same instrument. Agreement checks software consistency only. Check absolute response with a calibrated reference meter at the same plane and wavelength. Raw numbers below 1 nW, values from flagged scans and broadband ambient readings cannot establish incident laser power.
+
 Use **100 nW to 1.995 mW** (−40 to +3 dBm) for rated polarization measurements, including at 1064 nm on the IR1. The wider **1 nW to 10 mW** (−60 to +10 dBm) dynamic range describes the instrument's power span. Thorlabs gives these values in [User Guide §1.4.1, Table 1 and footnote a](https://media.thorlabs.com/globalassets/items/p/pa/pax/pax1000ir2/doc-103569.pdf?v=0127060246).
 
 Measure and attenuate the sampled beam independently before exposing the PAX. The dynamic range ceiling does not establish a damage threshold or a pulsed peak-power rating. Software cannot prevent exposure or detect every transient. A saturated detector can under-report incident power.

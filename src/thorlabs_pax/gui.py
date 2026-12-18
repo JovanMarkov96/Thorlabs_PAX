@@ -12,7 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from . import PAX, Check, Flag, Limits, Mode, discover
-from .model import POLARIZATION_MIN_W, power_alert
+from .model import DYNAMIC_MIN_W, POLARIZATION_MIN_W, power_alert
 from .scan import _clean
 from .viewer import Sphere
 
@@ -282,7 +282,7 @@ class Dashboard:
             self.saved_alarm = ""
             self.alarm.pack_forget()
 
-    def show_power(self, settings, reading):
+    def show_power(self, settings, reading, accepted=True):
         self.active_alarm = power_alert(settings, reading)
         if self.active_alarm:
             self.saved_alarm = self.active_alarm
@@ -296,8 +296,12 @@ class Dashboard:
                 self.alarm_text.config(text="Previous power warning   ·   " + self.saved_alarm)
             if not isfinite(reading.power_w):
                 status, color = "Power unavailable", AMBER
+            elif reading.power_w < DYNAMIC_MIN_W:
+                status, color = "Below 1 nW · outside dynamic range", AMBER
             elif reading.power_w < POLARIZATION_MIN_W or reading.flags & Flag.UNDERRUN:
                 status, color = "Below polarization range or ADC underrun", AMBER
+            elif not accepted:
+                status, color = "Rejected scan · diagnostic reading only", AMBER
             else:
                 status, color = "Within polarization power range", TEAL
         self.power_state.config(text=status, fg=color)
@@ -338,6 +342,8 @@ class Dashboard:
                 self.streaming(False)
                 self.report(str(exc), True)
                 self.sphere.status.config(text="Stopped  ·  No live data", bg="#853a33")
+                self.power.config(text="No live reading", fg=AMBER)
+                self.power_state.config(text="Acquisition stopped", fg=AMBER)
                 self.sphere.current = None
                 self.sphere.draw()
             if self.closing:
@@ -368,6 +374,8 @@ class Dashboard:
             self.connection.config(text="Connect")
             self.selection.config(state="normal")
             self.device.config(text="Disconnected")
+            self.power.config(text="No live reading", fg=AMBER)
+            self.power_state.config(text="Disconnected · previous scans retained", fg=MUTED)
             self.sphere.status.config(
                 text="Disconnected  ·  Last readings retained", bg="#344558"
             )
@@ -423,7 +431,7 @@ class Dashboard:
         suffix = "   ·   Idle on close" if self.restore_idle else ""
         self.info.config(
             text=f"{s.wavelength_nm:g} nm   ·   {s.mode.name}   ·   {s.sample_rate_hz:g} samples/s\n"
-            f"{value} range   ·   {s.power_range_w:.4g} W   ·   FW {self.identity.firmware}{suffix}"
+            f"{value} range   ·   {power_text(s.power_range_w)} full scale   ·   FW {self.identity.firmware}{suffix}"
         )
 
     def details(self):
@@ -554,7 +562,7 @@ class Dashboard:
                 )
             )
         )
-        self.show_power(report.settings, r)
+        self.show_power(report.settings, r, report.ok)
         if not report.ok and (r.flags & Flag.UNDERRUN or r.power_w < limits.min_power_w):
             self.sphere.values.config(
                 text="Low signal  ·  Polarization and alignment unreliable\n"
@@ -565,7 +573,7 @@ class Dashboard:
         )
         if r.input_min is not None and r.input_max is not None:
             self.input_levels.config(
-                text=f"Input min   {r.input_min:.6g}     ·     Max   {r.input_max:.6g}"
+                text=f"S₀ {power_text(r.stokes_w[0])}  ·  Input {r.input_min:.4g} to {r.input_max:.4g}"
             )
         names = "  ".join(f.name for f in Flag if r.flags & f)
         self.flags.config(

@@ -31,6 +31,7 @@ _SIGNATURES = {
     "getPolarization": ((U, U), (D, D)),
     "getDOP": ((U, U), (D,) * 3),
     "getStokes": ((U, U), (D,) * 4),
+    "getPower": ((U, U), (D,) * 3),
     "getStokesNormalized": ((U, U), (D,) * 3),
 }
 for name, kind in (
@@ -130,6 +131,7 @@ class Driver:
             timestamp = read("TimeStamp")
             flags = read("Flags")
             low, high, saturation = read("Saturation")
+            total, polarized, unpolarized = read("Power")
             return Reading(
                 count,
                 timestamp,
@@ -142,6 +144,9 @@ class Driver:
                 tuple(dict.fromkeys(warnings)),
                 low,
                 high,
+                total_power_w=total,
+                polarized_power_w=polarized,
+                unpolarized_power_w=unpolarized,
             )
         finally:
             self.call("releaseScan", handle, scan)

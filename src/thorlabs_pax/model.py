@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum, IntFlag
-from math import hypot, isclose, isfinite
+from math import hypot, isclose, isfinite, isnan
 
 
 class PaxError(RuntimeError):
@@ -14,6 +14,7 @@ class PaxError(RuntimeError):
 # PAX1000 user guide, Table 1. Optical power at the input aperture.
 POLARIZATION_MIN_W = 1e-7
 POLARIZATION_MAX_W = 10 ** (-2.7)
+DYNAMIC_MIN_W = 1e-9
 DYNAMIC_MAX_W = 0.010
 
 
@@ -100,15 +101,22 @@ class Reading:
     warnings: tuple[int, ...] = ()
     input_min: float | None = None
     input_max: float | None = None
+    total_power_w: float | None = None
+    polarized_power_w: float | None = None
+    unpolarized_power_w: float | None = None
 
     @property
     def power_w(self):
-        return self.stokes_w[0]
+        """TLPAX optical power in W. Legacy records and simulations only have S0."""
+        return self.stokes_w[0] if self.total_power_w is None else self.total_power_w
 
 
 def power_alert(settings: Settings, reading: Reading) -> str:
     """Highest-priority high-power warning, independent of user-defined limits."""
-    power = reading.power_w
+    # Preserve high-power alarms from either channel if their values disagree.
+    power = max(
+        (p for p in (reading.power_w, reading.stokes_w[0]) if not isnan(p)), default=0.0
+    )
     if power >= DYNAMIC_MAX_W:
         return "At or above 10 mW dynamic limit. Attenuate input immediately."
     if reading.flags & Flag.OVERFLOW:
@@ -200,6 +208,7 @@ class Limits:
             isfinite(x)
             for x in (
                 *r.stokes_w,
+                r.power_w,
                 *r.sop,
                 r.azimuth_rad,
                 r.ellipticity_rad,
