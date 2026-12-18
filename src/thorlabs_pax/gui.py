@@ -6,7 +6,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timezone
-from math import isfinite
+from math import isfinite, log10
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
@@ -32,6 +32,12 @@ def power_text(watts):
     if abs(watts) >= 1e-6:
         return f"{watts * 1e6:.6g} µW"
     return f"{watts * 1e9:.6g} nW"
+
+
+def dbm_text(watts):
+    if not isfinite(watts) or watts < DYNAMIC_MIN_W:
+        return ""
+    return f"{10 * log10(watts / 1e-3):+.2f} dBm"
 
 
 def label(parent, text="", color=TEXT, size=10, bold=False, **kwargs):
@@ -101,7 +107,9 @@ def end_session(meter, restore_idle):
 
 
 class Dashboard:
-    def __init__(self, root, resource=None, expected_nm=None, start_if_idle=False):
+    def __init__(
+        self, root, resource=None, expected_nm=None, start_if_idle=False, *, prepare_device=None
+    ):
         self.root = root
         root.title("PAX1000  ·  Polarimeter")
         root.configure(bg=BG)
@@ -113,6 +121,7 @@ class Dashboard:
         self.running = False
         self.meter = None
         self.start_if_idle = start_if_idle
+        self.prepare_device = prepare_device
         self.restore_idle = False
         self.identity = None
         self.settings = None
@@ -169,8 +178,12 @@ class Dashboard:
         self.device.pack(fill="x", padx=16, pady=(12, 0))
         self.info = label(side, "No instrument session", MUTED, 10, justify="left")
         self.info.pack(fill="x", padx=16, pady=(0, 8))
-        self.power = label(side, "— nW", TEXT, 22, True)
-        self.power.pack(fill="x", padx=16)
+        power_row = tk.Frame(side, bg=PANEL)
+        power_row.pack(fill="x", padx=16)
+        self.power = label(power_row, "— nW", TEXT, 22, True)
+        self.power.pack(side="left")
+        self.dbm = label(power_row, "", MUTED, 12, True)
+        self.dbm.pack(side="right")
         label(side, "Polarization   100 nW – 1.995 mW  (−40 to +3 dBm)", TEXT, 10, True).pack(
             fill="x", padx=16
         )
@@ -285,7 +298,12 @@ class Dashboard:
     def show_power(self, settings, reading, accepted=True):
         self.active_alarm = power_alert(settings, reading)
         if self.active_alarm:
-            self.saved_alarm = self.active_alarm
+            history = (
+                "ADC overload. Discard that scan."
+                if reading.flags & Flag.OVERFLOW
+                else self.active_alarm
+            )
+            self.saved_alarm = f"{datetime.now():%H:%M:%S}   ·   {history}"
             self.alarm.pack(fill="x", before=self.notice)
             self.dismiss.config(state="disabled")
             self.alarm_text.config(text="POWER WARNING   ·   " + self.active_alarm)
@@ -293,7 +311,9 @@ class Dashboard:
         else:
             if self.saved_alarm:
                 self.dismiss.config(state="normal")
-                self.alarm_text.config(text="Previous power warning   ·   " + self.saved_alarm)
+                self.alarm_text.config(
+                    text="Previous power warning (flag cleared)   ·   " + self.saved_alarm
+                )
             if not isfinite(reading.power_w):
                 status, color = "Power unavailable", AMBER
             elif reading.power_w < DYNAMIC_MIN_W:
@@ -306,6 +326,11 @@ class Dashboard:
                 status, color = "Within polarization power range", TEAL
         self.power_state.config(text=status, fg=color)
         self.power.config(text=power_text(reading.power_w), fg=color)
+        self.dbm.config(
+            text=""
+            if self.active_alarm or reading.flags & Flag.UNDERRUN
+            else dbm_text(reading.power_w)
+        )
 
     def plot(self, event=None):
         trace(self.chart, self.history, self.channels[self.channel.get()])
@@ -343,6 +368,7 @@ class Dashboard:
                 self.report(str(exc), True)
                 self.sphere.status.config(text="Stopped  ·  No live data", bg="#853a33")
                 self.power.config(text="No live reading", fg=AMBER)
+                self.dbm.config(text="")
                 self.power_state.config(text="Acquisition stopped", fg=AMBER)
                 self.sphere.current = None
                 self.sphere.draw()
@@ -375,6 +401,7 @@ class Dashboard:
             self.selection.config(state="normal")
             self.device.config(text="Disconnected")
             self.power.config(text="No live reading", fg=AMBER)
+            self.dbm.config(text="")
             self.power_state.config(text="Disconnected · previous scans retained", fg=MUTED)
             self.sphere.status.config(
                 text="Disconnected  ·  Last readings retained", bg="#344558"
@@ -390,7 +417,9 @@ class Dashboard:
             meter = PAX(resource)
             temporary = False
             try:
-                settings = meter.settings()
+                settings = (
+                    self.prepare_device(meter) if self.prepare_device else meter.settings()
+                )
                 if not settings.mode and self.start_if_idle:
                     temporary = True
                     meter.set_mode(Mode.F1024)
@@ -412,6 +441,7 @@ class Dashboard:
             self.update_settings(settings)
             self.sphere.values.config(text="Waiting for first reading")
             self.power.config(text="— nW")
+            self.dbm.config(text="")
             self.power_state.config(text="Waiting for power", fg=MUTED)
             self.counters.config(text="No scans")
             self.input_levels.config(text="Input levels   —")
@@ -522,6 +552,7 @@ class Dashboard:
                 self.append(report, limits, check_wavelength)
             else:
                 self.power.config(text="No new reading", fg=AMBER)
+                self.dbm.config(text="")
                 self.power_state.config(text="No current power check", fg=AMBER)
                 self.counters.config(text="Check stopped before acquisition")
                 self.input_levels.config(text="Input levels   —")
@@ -659,6 +690,7 @@ class Dashboard:
                 self.update_settings(current)
                 self.clear()
                 self.power.config(text="— nW", fg=TEXT)
+                self.dbm.config(text="")
                 self.power_state.config(text="Waiting for power", fg=MUTED)
                 self.counters.config(text="Waiting for a new scan")
                 self.input_levels.config(text="Input levels   —")
@@ -722,9 +754,17 @@ def export(path, identity, rows):
         stream.writelines(json.dumps(row, allow_nan=False) + "\n" for row in rows)
 
 
-def launch(resource=None, expected_nm=None, connect=False, start_if_idle=False):
+def launch(
+    resource=None, expected_nm=None, connect=False, start_if_idle=False, *, prepare_device=None
+):
+    """Optional prepare_device(meter) returns verified Settings on the worker
+    before each connection starts streaming. An exception closes the session.
+    The expected_nm comparison alone never changes the instrument.
+    """
     root = tk.Tk()
-    dashboard = Dashboard(root, resource, expected_nm, start_if_idle)
+    dashboard = Dashboard(
+        root, resource, expected_nm, start_if_idle, prepare_device=prepare_device
+    )
     if connect:
         dashboard.toggle_connection()
     root.mainloop()

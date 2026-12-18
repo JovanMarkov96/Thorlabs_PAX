@@ -13,7 +13,14 @@ from thorlabs_pax import Limits, Mode
 from thorlabs_pax.demo import Demo
 
 tk = pytest.importorskip("tkinter")
-from thorlabs_pax.gui import Dashboard, apply_settings, end_session, export, validate_settings
+from thorlabs_pax.gui import (
+    Dashboard,
+    apply_settings,
+    dbm_text,
+    end_session,
+    export,
+    validate_settings,
+)
 
 
 def test_temporary_mode_cleanup():
@@ -25,6 +32,21 @@ def test_temporary_mode_cleanup():
         end_session(meter, True)
     meter.set_mode.assert_called_once_with(Mode.IDLE)
     assert meter.close.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("watts", "value"),
+    [
+        (0.0012, "+0.79 dBm"),
+        (0.0003, "-5.23 dBm"),
+        (0, ""),
+        (-1e-7, ""),
+        (float("nan"), ""),
+        (1e-10, ""),
+    ],
+)
+def test_power_conversion(watts, value):
+    assert dbm_text(watts) == value
 
 
 def test_settings_and_partial_failure():
@@ -65,6 +87,38 @@ def dashboard():
     d.close()
 
 
+@pytest.mark.parametrize("fail", [False, True])
+def test_prepare_before_starting_and_on_reconnect(dashboard, monkeypatch, fail):
+    meter = Mock()
+    state = replace(Demo().settings, mode=Mode.IDLE)
+    calls = []
+
+    def prepare(device):
+        assert device is meter
+        calls.append("verify")
+        if fail:
+            raise RuntimeError("readback failed")
+        return state
+
+    meter.set_mode.side_effect = lambda mode: calls.append(mode)
+    meter.settings.return_value = replace(state, mode=Mode.F1024)
+    meter.identity = Demo.identity
+    monkeypatch.setattr("thorlabs_pax.gui.PAX", lambda resource: meter)
+    monkeypatch.setattr(dashboard, "submit", lambda task, done: done(task()))
+    dashboard.prepare_device = prepare
+    dashboard.start_if_idle = True
+    if fail:
+        with pytest.raises(RuntimeError, match="readback failed"):
+            dashboard.toggle_connection()
+        meter.close.assert_called_once()
+        assert calls == ["verify"] and dashboard.meter is None
+    else:
+        dashboard.toggle_connection()
+        dashboard.toggle_connection()
+        dashboard.toggle_connection()
+        assert calls == ["verify", Mode.F1024, Mode.IDLE, "verify", Mode.F1024]
+
+
 def test_dark_trace_is_not_accepted(dashboard, tmp_path):
     d = Demo()
     limits = Limits(850)
@@ -81,6 +135,7 @@ def test_dark_trace_is_not_accepted(dashboard, tmp_path):
     assert dashboard.history[0] == r
     assert not dashboard.sphere.trail
     assert "0.2 nW" in dashboard.power["text"]
+    assert dashboard.dbm["text"] == ""
     assert "outside dynamic range" in dashboard.power_state["text"]
     path = tmp_path / "dark.jsonl"
     export(path, d.identity, dashboard.rows)
@@ -111,11 +166,13 @@ def test_high_power_warning_latches(dashboard):
     high = replace(r, stokes_w=(0.012, 0.012, 0, 0))
     dashboard.show_power(d.settings, high)
     assert "10 mW" in dashboard.alarm_text["text"]
+    assert dashboard.dbm["text"] == ""
     assert dashboard.alarm.winfo_manager() == "pack"
     dashboard.acknowledge()
     assert dashboard.saved_alarm
     dashboard.show_power(d.settings, r)
     assert "Previous" in dashboard.alarm_text["text"]
+    assert "cleared" in dashboard.alarm_text["text"] and dashboard.dbm["text"] == "-10.00 dBm"
     dashboard.acknowledge()
     assert not dashboard.saved_alarm and not dashboard.alarm.winfo_manager()
 
