@@ -192,7 +192,8 @@ class Limits:
             issues.append("invalid power range")
         return issues
 
-    def evaluate(self, settings: Settings, reading: Reading) -> Check:
+    def power_issues(self, settings: Settings, reading: Reading) -> list[str]:
+        """Checks for alignment power, independent of the polarization fit."""
         issues = self.settings_issues(settings)
         r = reading
         alert = power_alert(settings, r)
@@ -204,6 +205,15 @@ class Limits:
             issues.append(f"scan flags {bad:#x} {' '.join(labels)}")
         if r.warnings:
             issues.append(f"driver warnings {r.warnings}")
+        if not alert and (
+            not self.min_power_w <= r.power_w <= self.max_power_w or r.power_w <= 0
+        ):
+            issues.append(f"power {r.power_w:g} W")
+        return issues
+
+    def evaluate(self, settings: Settings, reading: Reading) -> Check:
+        issues = self.power_issues(settings, reading)
+        r = reading
         if not all(
             isfinite(x)
             for x in (
@@ -221,10 +231,6 @@ class Limits:
             issues.append("non-finite measurement")
         if not 0 <= r.misalignment_pct < self.max_misalignment_pct:
             issues.append(f"misalignment {r.misalignment_pct:g}%")
-        if not alert and (
-            not self.min_power_w <= r.power_w <= self.max_power_w or r.power_w <= 0
-        ):
-            issues.append(f"power {r.power_w:g} W")
         if not self.min_dop <= r.dop <= self.max_dop or r.dop <= 0:
             issues.append(f"DoP {r.dop:g}")
         if not isclose(hypot(*r.sop), 1, abs_tol=1e-3):

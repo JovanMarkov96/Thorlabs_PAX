@@ -52,6 +52,8 @@ The live panel displays a red warning above +3 dBm, at or above 10 mW, on ADC ov
 
 ## Configure the instrument
 
+The alignment display shows current power, the highest eligible sampled power and the current percentage of that peak. **Reset peak** starts a fresh comparison on the next eligible reading. Reconnecting or applying settings also resets the peak. A dash holds the previous peak during overloads, gain changes, ranging, other scan faults or failed power checks. Alignment and DoP alone do not exclude a power reading. Polarization checks still apply separately. **Autorange ON/OFF** shows device readback and FS shows full scale. Choose Auto or Manual under Settings. The peak can miss transients between scans.
+
 The dashboard shows total power in linear units and dBm for comparison with a second display. The dBm value is hidden for a power alarm, ADC underrun or sub-range reading. A timestamped previous warning records the last flagged scan. Acknowledge dismisses the history after the flag clears. It does not validate the current measurement.
 
 The generic `--expected-nm` option compares the configured wavelength with an independent expectation. It never changes the wavelength. Integrations that need to apply settings can pass a `prepare_device` callback to `thorlabs_pax.gui.launch`. It receives the meter on the device worker at each connection and must return verified settings. A failure closes the session before streaming.

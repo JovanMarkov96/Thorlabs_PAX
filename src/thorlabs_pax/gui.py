@@ -71,6 +71,8 @@ def trace(canvas, history, field):
     """Auto-scale the latest values, leaving gaps for invalid data."""
     canvas.delete("all")
     w, h = canvas.winfo_width(), canvas.winfo_height()
+    if h < 38:
+        return
     values = [getattr(r, field) for r in history]
     if field == "power_w":
         values = [v * 1e9 for v in values]
@@ -184,6 +186,12 @@ class Dashboard:
         self.power.pack(side="left")
         self.dbm = label(power_row, "", MUTED, 12, True)
         self.dbm.pack(side="right")
+        alignment = tk.Frame(side, bg=PANEL)
+        alignment.pack(fill="x", padx=16)
+        self.peak = label(alignment, "", TEAL, 11, True)
+        self.peak.pack(side="left")
+        button(alignment, "Reset peak", self.reset_peak).pack(side="right")
+        self.reset_peak()
         label(side, "Polarization   100 nW – 1.995 mW  (−40 to +3 dBm)", TEXT, 10, True).pack(
             fill="x", padx=16
         )
@@ -208,24 +216,26 @@ class Dashboard:
         )
         select.pack(side="right")
         select.bind("<<ComboboxSelected>>", self.plot)
-        self.chart = tk.Canvas(side, height=122, bg=BG, highlightthickness=0)
-        self.chart.pack(fill="both", expand=True, padx=16, pady=(8, 10))
-        self.chart.bind("<Configure>", self.plot)
-        label(side, "EXPERIMENT CHECKS", TEAL, 10, True).pack(fill="x", padx=16)
+        checks = tk.Frame(side, bg=PANEL)
+        checks.pack(side="bottom", fill="x", before=self.device)
+        label(checks, "EXPERIMENT CHECKS", TEAL, 10, True).pack(fill="x", padx=16)
         for title, var in (
             ("Expected wavelength (nm)", self.expected),
             ("Wavelength tolerance (nm)", self.tolerance),
             ("Misalignment below (%)", self.alignment),
             ("Minimum DoP (0–1)", self.min_dop),
         ):
-            row = tk.Frame(side, bg=PANEL)
-            row.pack(fill="x", padx=16, pady=2)
+            row = tk.Frame(checks, bg=PANEL)
+            row.pack(fill="x", padx=16, pady=1)
             label(row, title, MUTED).pack(side="left")
             ttk.Entry(row, textvariable=var, width=12).pack(side="right")
-        actions = tk.Frame(side, bg=PANEL)
-        actions.pack(fill="x", padx=16, pady=12)
+        actions = tk.Frame(checks, bg=PANEL)
+        actions.pack(fill="x", padx=16, pady=6)
         button(actions, "Preflight", self.preflight, True).pack(side="left")
         button(actions, "Save readings", self.save).pack(side="right")
+        self.chart = tk.Canvas(side, height=122, bg=BG, highlightthickness=0)
+        self.chart.pack(fill="both", expand=True, padx=16, pady=4)
+        self.chart.bind("<Configure>", self.plot)
         self.sphere = Sphere(root, "Poincaré sphere")
         self.sphere.pack(side="left", fill="both", expand=True)
         self.sphere.canvas.config(width=520, height=400)
@@ -285,6 +295,18 @@ class Dashboard:
             "Enter the independently known wavelength before preflight. "
             "The meter reports its configured wavelength. A dark detector cannot establish alignment or polarization.",
         )
+
+    def reset_peak(self):
+        self.peak_w = None
+        self.show_peak()
+
+    def show_peak(self, watts=None):
+        ratio = "—"
+        if watts is not None:
+            self.peak_w = max(self.peak_w or 0, watts)
+            ratio = f"{100 * watts / self.peak_w:.1f}%"
+        peak = power_text(self.peak_w) if self.peak_w else "—"
+        self.peak.config(text=f"Peak {peak}   ·   {ratio}")
 
     def reset(self):
         self.sphere.yaw, self.sphere.pitch = 0.6, 0.34
@@ -370,6 +392,8 @@ class Dashboard:
                 self.power.config(text="No live reading", fg=AMBER)
                 self.dbm.config(text="")
                 self.power_state.config(text="Acquisition stopped", fg=AMBER)
+                self.show_peak()
+                self.info.config(text="Readback unavailable")
                 self.sphere.current = None
                 self.sphere.draw()
             if self.closing:
@@ -400,6 +424,8 @@ class Dashboard:
             self.connection.config(text="Connect")
             self.selection.config(state="normal")
             self.device.config(text="Disconnected")
+            self.info.config(text="No instrument session")
+            self.reset_peak()
             self.power.config(text="No live reading", fg=AMBER)
             self.dbm.config(text="")
             self.power_state.config(text="Disconnected · previous scans retained", fg=MUTED)
@@ -436,6 +462,7 @@ class Dashboard:
             self.selection.config(state="disabled")
             self.count = 0
             self.rows.clear()
+            self.reset_peak()
             self.clear()
             self.device.config(text=f"{self.identity.model}   ·   {self.identity.serial}")
             self.update_settings(settings)
@@ -457,11 +484,11 @@ class Dashboard:
 
     def update_settings(self, s):
         self.settings = s
-        value = "Auto" if s.autorange else "Manual"
+        value = "ON" if s.autorange else "OFF"
         suffix = "   ·   Idle on close" if self.restore_idle else ""
         self.info.config(
             text=f"{s.wavelength_nm:g} nm   ·   {s.mode.name}   ·   {s.sample_rate_hz:g} samples/s\n"
-            f"{value} range   ·   {power_text(s.power_range_w)} full scale   ·   FW {self.identity.firmware}{suffix}"
+            f"Autorange {value}  ·  {power_text(s.power_range_w)} FS  ·  FW {self.identity.firmware}{suffix}"
         )
 
     def details(self):
@@ -552,6 +579,7 @@ class Dashboard:
                 self.append(report, limits, check_wavelength)
             else:
                 self.power.config(text="No new reading", fg=AMBER)
+                self.show_peak()
                 self.dbm.config(text="")
                 self.power_state.config(text="No current power check", fg=AMBER)
                 self.counters.config(text="Check stopped before acquisition")
@@ -594,6 +622,7 @@ class Dashboard:
             )
         )
         self.show_power(report.settings, r, report.ok)
+        self.show_peak(None if limits.power_issues(report.settings, r) else r.power_w)
         if not report.ok and (r.flags & Flag.UNDERRUN or r.power_w < limits.min_power_w):
             self.sphere.values.config(
                 text="Low signal  ·  Polarization and alignment unreliable\n"
@@ -688,6 +717,7 @@ class Dashboard:
             def updated(result):
                 current, error = result
                 self.update_settings(current)
+                self.reset_peak()
                 self.clear()
                 self.power.config(text="— nW", fg=TEXT)
                 self.dbm.config(text="")

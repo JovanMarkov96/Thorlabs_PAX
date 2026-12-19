@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from thorlabs_pax import Limits, Mode
+from thorlabs_pax import Flag, Limits, Mode
 from thorlabs_pax.demo import Demo
 
 tk = pytest.importorskip("tkinter")
@@ -158,6 +158,35 @@ def test_display_and_export_same_scan_power(dashboard):
         high = replace(r, total_power_w=total, stokes_w=(s0, 0, 0, 0))
         dashboard.show_power(d.settings, high)
         assert "1.995 mW" in dashboard.alarm_text["text"]
+
+
+def test_alignment_peak(dashboard):
+    meter = Demo()
+    limits = Limits(850)
+    settings = replace(meter.settings, power_range_w=2e-3)
+    base = replace(meter.check(limits).require(), misalignment_pct=7)
+    dashboard.identity = meter.identity
+    for auto, state in [(True, "ON"), (False, "OFF")]:
+        dashboard.update_settings(replace(settings, autorange=auto))
+        assert f"Autorange {state}" in dashboard.info["text"]
+
+    def sample(watts, flags=Flag.AUTORANGE):
+        r = replace(base, total_power_w=watts, flags=flags)
+        report = limits.evaluate(settings, r)
+        assert not report.ok  # Still trying to align the beam
+        dashboard.append(report, limits, True)
+
+    sample(120e-6)
+    for flag in (Flag.OVERFLOW, Flag.GAIN_SWITCH, Flag.RANGING, Flag.MOTOR_MISSING):
+        sample(500e-6, Flag.AUTORANGE | flag)
+        assert dashboard.peak_w == 120e-6 and "%" not in dashboard.peak["text"]
+    sample(3e-3)
+    sample(60e-6)
+    assert "50.0%" in dashboard.peak["text"]
+    dashboard.reset_peak()
+    assert dashboard.saved_alarm and dashboard.peak_w is None
+    sample(40e-6)
+    assert "100.0%" in dashboard.peak["text"]
 
 
 def test_high_power_warning_latches(dashboard):
